@@ -38,6 +38,10 @@
       "rewrite": "/"
     },
     {
+      "route": "/typing",
+      "rewrite": "/"
+    },
+    {
       "route": "/library",
       "rewrite": "/"
     },

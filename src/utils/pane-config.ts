@@ -5,12 +5,14 @@ import {
   faGear,
   faKeyboard,
   faList,
+  faGaugeHigh,
   faStethoscope,
 } from '@fortawesome/free-solid-svg-icons';
 import {ConfigurePane} from '../components/panes/configure';
 import {Debug} from '../components/panes/debug';
 import {DesignTab} from '../components/panes/design';
 import {DefinitionsTab} from '../components/panes/definitions';
+import {TypingTab} from '../components/panes/typing';
 import {Settings} from '../components/panes/settings';
 import {Test} from '../components/panes/test';
 import {ErrorsPaneConfig} from '../components/panes/errors';
@@ -30,6 +32,13 @@ export default [
     icon: faStethoscope,
     path: '/test',
     title: 'Key Tester',
+  },
+  {
+    key: 'typing',
+    component: TypingTab,
+    icon: faGaugeHigh,
+    path: '/typing',
+    title: 'Typing Test',
   },
   {
     key: 'definitions',

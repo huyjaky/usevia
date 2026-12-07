@@ -3,3 +3,7 @@ dist
 public/definitions
 .git
 .env
+typing/**/node_modules
+typing/**/dist
+typing/**/.env
+typing/backend/src/credentials

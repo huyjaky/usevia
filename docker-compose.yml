@@ -1,6 +1,66 @@
 services:
-  via:
+  # nginx: VIA on PORT, typing test (+ /api proxy) on TYPING_PORT
+  web:
     build: .
     ports:
       - "${PORT:-8080}:80"
+      - "${TYPING_PORT:-8081}:81"
+    environment:
+      - TYPING_PORT=${TYPING_PORT:-8081}
+    depends_on:
+      backend:
+        condition: service_healthy
     restart: unless-stopped
+
+  backend:
+    build:
+      context: ./typing
+      dockerfile: docker/backend/Dockerfile
+    environment:
+      - DB_NAME=monkeytype
+      - DB_URI=mongodb://mongodb:27017
+      - REDIS_URI=redis://redis:6379
+      - FRONTEND_URL=http://localhost:${TYPING_PORT:-8081}
+      - LOCAL_AUTH_SECRET=${LOCAL_AUTH_SECRET:?set LOCAL_AUTH_SECRET in .env (see .env.example)}
+      - RECAPTCHA_SECRET=
+    volumes:
+      - ./docker/backend-configuration.json:/app/backend/dist/backend-configuration.json:ro
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "5005"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:7
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping: 1}).ok"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
+  redis-data:
