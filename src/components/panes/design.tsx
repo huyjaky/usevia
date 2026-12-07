@@ -39,8 +39,10 @@ import {useDispatch} from 'react-redux';
 import {selectDevice, ensureSupportedIds} from 'src/store/devicesSlice';
 import {reloadConnectedDevices} from 'src/store/devicesThunks';
 import {useAppSelector} from 'src/store/hooks';
+import type {RootState} from 'src/store';
 import {
   getCustomDefinitions,
+  getDefaultDefinitionId,
   loadCustomDefinitions,
   storeCustomDefinitions,
   unloadCustomDefinition,
@@ -60,8 +62,6 @@ import {formatNumberAsHex} from 'src/utils/format';
 import {
   getDesignDefinitionVersion,
   updateDesignDefinitionVersion,
-  setShowDesignTab,
-  setShowDesignTabConfirmationNotice,
 } from 'src/store/settingsSlice';
 import {useTranslation} from 'react-i18next';
 import {useLocation} from 'wouter';
@@ -216,7 +216,7 @@ const getDefinitionWarnings = (
 };
 
 // TODO: move this inside function component and then use the closured dispatch?
-function importDefinitions(
+export function importDefinitions(
   files: File[],
   version: DefinitionVersion,
   dispatch: Dispatch<any>,
@@ -272,12 +272,18 @@ function importDefinitions(
     } else {
       dispatch(loadCustomDefinitions({definitions, version}));
       dispatch(storeCustomDefinitions({definitions, version}));
-      dispatch(
-        ensureSupportedIds({
-          productIds: definitions.map((d) => d.vendorProductId),
-          version,
-        }),
-      );
+      // only the default definition is active for device matching
+      dispatch((_: Dispatch<any>, getState: () => RootState) => {
+        const defaultId = getDefaultDefinitionId(getState());
+        dispatch(
+          ensureSupportedIds({
+            productIds: definitions
+              .map((d) => d.vendorProductId)
+              .filter((id) => id === defaultId),
+            version,
+          }),
+        );
+      });
       dispatch(selectDevice(null));
       dispatch(reloadConnectedDevices());
     }
@@ -354,9 +360,7 @@ export const DesignTab: FC = () => {
           localStorage.setItem('designWarningSeen', `${designWarningSeen}`);
         }}
         onCancel={() => {
-          dispatch(setShowDesignTab(false));
-          dispatch(setShowDesignTabConfirmationNotice(true));
-          setLocation('/settings');
+          setLocation('/library');
         }}
       >
         {t(

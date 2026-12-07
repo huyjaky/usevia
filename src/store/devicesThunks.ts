@@ -266,6 +266,7 @@ export const loadSupportedIds = (): AppThunk => async (dispatch) => {
   dispatch(updateSupportedIds(getSupportedIdsFromStore()));
   // John you drongo, don't trust the compiler, dispatches are totes awaitable for async thunks
   await dispatch(updateDefinitions(getDefinitionsFromStore()));
-  dispatch(loadStoredCustomDefinitions());
+  // seeding + default selection must finish before devices are matched
+  await dispatch(loadStoredCustomDefinitions());
   dispatch(reloadConnectedDevices());
 };

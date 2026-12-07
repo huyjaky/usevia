@@ -38,6 +38,10 @@
       "rewrite": "/"
     },
     {
+      "route": "/library",
+      "rewrite": "/"
+    },
+    {
       "route": "/design",
       "rewrite": "/"
     },

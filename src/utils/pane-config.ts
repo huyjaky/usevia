@@ -4,11 +4,13 @@ import {
   faTerminal,
   faGear,
   faKeyboard,
+  faList,
   faStethoscope,
 } from '@fortawesome/free-solid-svg-icons';
 import {ConfigurePane} from '../components/panes/configure';
 import {Debug} from '../components/panes/debug';
 import {DesignTab} from '../components/panes/design';
+import {DefinitionsTab} from '../components/panes/definitions';
 import {Settings} from '../components/panes/settings';
 import {Test} from '../components/panes/test';
 import {ErrorsPaneConfig} from '../components/panes/errors';
@@ -29,6 +31,14 @@ export default [
     path: '/test',
     title: 'Key Tester',
   },
+  {
+    key: 'definitions',
+    component: DefinitionsTab,
+    icon: faList,
+    path: '/library',
+    title: 'Definitions',
+  },
+  // Reached by clicking a definition in the Definitions tab; not shown in the menu
   {
     key: 'design',
     component: DesignTab,

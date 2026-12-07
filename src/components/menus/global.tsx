@@ -3,7 +3,7 @@ import styled from 'styled-components';
 import {Link, useLocation} from 'wouter';
 import PANES from '../../utils/pane-config';
 import {useAppSelector} from 'src/store/hooks';
-import {getShowConsoleTab, getShowDesignTab} from 'src/store/settingsSlice';
+import {getShowConsoleTab} from 'src/store/settingsSlice';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {CategoryMenuTooltip} from '../inputs/tooltip';
 import {CategoryIconContainer} from '../panes/grid';
@@ -32,7 +32,6 @@ const GlobalContainer = styled(Container)`
 
 export const UnconnectedGlobalMenu = () => {
   const {t, i18n} = useTranslation();
-  const showDesignTab = useAppSelector(getShowDesignTab);
   const showConsoleTab = useAppSelector(getShowConsoleTab);
 
   const [location] = useLocation();
@@ -40,12 +39,17 @@ export const UnconnectedGlobalMenu = () => {
   const Panes = useMemo(() => {
     return PANES.filter((pane) => pane.key !== ErrorsPaneConfig.key).map(
       (pane) => {
-        if (pane.key === 'design' && !showDesignTab) return null;
+        if (pane.key === 'design') return null;
         if (pane.key === 'console' && !showConsoleTab) return null;
         if (pane.key === 'debug' && !showDebugPane) return null;
         return (
           <Link key={pane.key} to={pane.path}>
-            <CategoryIconContainer $selected={pane.path === location}>
+            <CategoryIconContainer
+              $selected={
+                pane.path === location ||
+                (pane.key === 'definitions' && location === '/design')
+              }
+            >
               <FontAwesomeIcon size={'xl'} icon={pane.icon} />
               <CategoryMenuTooltip>{t(pane.title)}</CategoryMenuTooltip>
             </CategoryIconContainer>
@@ -53,7 +57,7 @@ export const UnconnectedGlobalMenu = () => {
         );
       },
     );
-  }, [location, showConsoleTab, showDesignTab]);
+  }, [location, showConsoleTab]);
 
   return (
     <React.Fragment>

@@ -29,10 +29,25 @@ import {
 import {getMissingDefinition} from 'src/utils/device-store';
 import {getBasicKeyDict} from 'src/utils/key-to-byte/dictionary-store';
 import {getByteToKey} from 'src/utils/key';
-import {del, entries, setMany, update} from 'idb-keyval';
+import {del, entries, get, setMany, update} from 'idb-keyval';
 import {isFulfilledPromise} from 'src/utils/type-predicates';
 import {extractDeviceInfo, logAppError} from './errorsSlice';
 import {getSelectedKeycodesVersion} from './firmwareSlice';
+import {keyboardDefinitionV3ToVIADefinitionV3} from '@the-via/reader';
+import type {KeyboardDefinitionV3} from '@the-via/reader';
+import bundledDefaultDefinition from 'src/definitions/neo65-core-plus-wired.json';
+
+const DEFAULT_DEFINITION_KEY = 'via-default-definition-id';
+const SEEDED_KEY = 'via-bundled-definition-seeded';
+
+const readDefaultDefinitionId = (): number | null => {
+  const id = Number(localStorage.getItem(DEFAULT_DEFINITION_KEY));
+  return id || null;
+};
+const writeDefaultDefinitionId = (id: number | null) => {
+  if (id === null) localStorage.removeItem(DEFAULT_DEFINITION_KEY);
+  else localStorage.setItem(DEFAULT_DEFINITION_KEY, String(id));
+};
 
 type LayoutOption = number;
 type LayoutOptionsMap = {[devicePath: string]: LayoutOption[] | null}; // TODO: is this null valid?
@@ -40,13 +55,16 @@ type LayoutOptionsMap = {[devicePath: string]: LayoutOption[] | null}; // TODO: 
 // TODO: should we use some redux local storage action instead of our custom via-app-store/device-store caching for definitions?
 type DefinitionsState = {
   definitions: KeyboardDictionary;
+  // Library of every saved definition; only defaultDefinitionId is active for devices
   customDefinitions: KeyboardDictionary;
+  defaultDefinitionId: number | null;
   layoutOptionsMap: LayoutOptionsMap;
 };
 
 const initialState: DefinitionsState = {
   definitions: {},
   customDefinitions: {},
+  defaultDefinitionId: readDefaultDefinitionId(),
   layoutOptionsMap: {},
 };
 
@@ -75,6 +93,10 @@ const definitionsSlice = createSlice({
       if (Object.keys(definitionEntry).length === 1) {
         delete state.customDefinitions[id];
         del(id);
+        if (state.defaultDefinitionId === id) {
+          state.defaultDefinitionId = null;
+          writeDefaultDefinitionId(null);
+        }
       } else {
         delete definitionEntry[version];
         update(id, (d) => {
@@ -103,6 +125,10 @@ const definitionsSlice = createSlice({
         state.customDefinitions[definition.vendorProductId] = definitionEntry;
       });
     },
+    setDefaultDefinitionId: (state, action: PayloadAction<number | null>) => {
+      state.defaultDefinitionId = action.payload;
+      writeDefaultDefinitionId(action.payload);
+    },
     updateLayoutOptions: (state, action: PayloadAction<LayoutOptionsMap>) => {
       state.layoutOptionsMap = {...state.layoutOptionsMap, ...action.payload};
     },
@@ -114,6 +140,7 @@ export const {
   loadInitialCustomDefinitions,
   updateDefinitions,
   unloadCustomDefinition,
+  setDefaultDefinitionId,
   updateLayoutOptions,
 } = definitionsSlice.actions;
 
@@ -123,19 +150,23 @@ export const getBaseDefinitions = (state: RootState) =>
   state.definitions.definitions;
 export const getCustomDefinitions = (state: RootState) =>
   state.definitions.customDefinitions;
+export const getDefaultDefinitionId = (state: RootState) =>
+  state.definitions.defaultDefinitionId;
 export const getLayoutOptionsMap = (state: RootState) =>
   state.definitions.layoutOptionsMap;
 
 export const getDefinitions = createSelector(
   getBaseDefinitions,
   getCustomDefinitions,
-  (definitions, customDefinitions) => {
-    return Object.entries(customDefinitions).reduce(
-      (p, [id, definitionMap]) => {
-        return {...p, [id]: {...p[id], ...definitionMap}};
-      },
-      definitions,
-    );
+  getDefaultDefinitionId,
+  (definitions, customDefinitions, defaultId) => {
+    const defaultMap = defaultId !== null && customDefinitions[defaultId];
+    return defaultMap
+      ? {
+          ...definitions,
+          [defaultId]: {...definitions[defaultId], ...defaultMap},
+        }
+      : definitions;
   },
 );
 
@@ -268,6 +299,19 @@ export const storeCustomDefinitions =
 export const loadStoredCustomDefinitions =
   (): AppThunk => async (dispatch, getState) => {
     try {
+      if (!localStorage.getItem(SEEDED_KEY)) {
+        const seed = keyboardDefinitionV3ToVIADefinitionV3(
+          bundledDefaultDefinition as unknown as KeyboardDefinitionV3,
+        );
+        // never overwrite a definition the user already saved under this id
+        if (!(await get(seed.vendorProductId))) {
+          await setMany([[seed.vendorProductId, {v3: seed}]]);
+        }
+        localStorage.setItem(SEEDED_KEY, '1');
+        if (getDefaultDefinitionId(getState()) === null) {
+          dispatch(setDefaultDefinitionId(seed.vendorProductId));
+        }
+      }
       const dictionaryEntries: [string, DefinitionVersionMap][] =
         await entries();
       const keyboardDictionary = dictionaryEntries
@@ -280,14 +324,17 @@ export const loadStoredCustomDefinitions =
       // Each entry should be in the form of [id, {v2:..., v3:...}]
       dispatch(loadInitialCustomDefinitions(keyboardDictionary));
 
-      const [v2Ids, v3Ids] = dictionaryEntries.reduce(
-        ([v2Ids, v3Ids], [entryId, definitionVersionMap]) => [
-          definitionVersionMap.v2 ? [...v2Ids, Number(entryId)] : v2Ids,
-          definitionVersionMap.v3 ? [...v3Ids, Number(entryId)] : v3Ids,
-        ],
+      const defaultId = getDefaultDefinitionId(getState());
+      const [v2Ids, v3Ids] = dictionaryEntries
+        .filter(([entryId]) => Number(entryId) === defaultId)
+        .reduce(
+          ([v2Ids, v3Ids], [entryId, definitionVersionMap]) => [
+            definitionVersionMap.v2 ? [...v2Ids, Number(entryId)] : v2Ids,
+            definitionVersionMap.v3 ? [...v3Ids, Number(entryId)] : v3Ids,
+          ],
 
-        [[] as number[], [] as number[]],
-      );
+          [[] as number[], [] as number[]],
+        );
 
       dispatch(ensureSupportedIds({productIds: v2Ids, version: 'v2'}));
       dispatch(ensureSupportedIds({productIds: v3Ids, version: 'v3'}));
